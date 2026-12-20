@@ -49,7 +49,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 <body>
 <header>
   <h1>2A 國際會議廳 座位安排</h1>
-  <span class="muted">共 105 席（主席桌 6＋一般席 99）｜資料只存在這台電腦的瀏覽器</span>
+  <span class="muted">共 43 席（主席桌 6＋前兩排 37；後排不使用）</span>
   <span class="sp"></span>
   <button onclick="exportCsv()">匯出 CSV</button>
   <button onclick="exportJson()">備份 JSON</button>
@@ -61,7 +61,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 </header>
 <main>
   <div id="mapwrap"><svg id="map" viewBox="40 100 920 560"></svg>
-    <div class="muted" style="margin-top:6px">藍色＝空位，橘色＝已安排；點座位填寫。滑鼠停在座位上會顯示姓名與頭銜。圈數由內到外為第 1～4 圈，座位號碼由左到右。</div></div>
+    <div class="muted" style="margin-top:6px">藍色＝空位，橘色＝已安排；點座位填寫。滑鼠停在座位上會顯示姓名與頭銜。只使用前兩圈（第 1、2 圈）與主席桌；座位號碼由左到右。各圈席數為依官方總數推估，實際以現場為準。</div></div>
   <aside id="panel">
     <div class="card noprint">
       <h2>雲端同步（GitHub）</h2>
@@ -121,11 +121,12 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 <script>
 const KEY='abce-seat-system-2A-v1';
 const CX=500,CY=190,RINGS=[[170,15],[240,22],[310,28],[380,34]],SPAN=80,AISLE=4;
+const USED_RINGS=2; // 只用前兩排（第1、2圈）＋主席桌
 const SEATS=[];
 // 主席桌 6 席
 for(let i=0;i<6;i++)SEATS.push({id:'H'+(i+1),label:'主席桌 '+(i+1)+'號',x:CX+(i-2.5)*52,y:188,rot:180});
 // 4 圈一般席
-RINGS.forEach(([r,n],ri)=>{
+RINGS.slice(0,USED_RINGS).forEach(([r,n],ri)=>{
   const nl=Math.ceil(n/2),nr=n-nl;let k=1;
   [[-SPAN,-AISLE,nl],[AISLE,SPAN,nr]].forEach(([a0,a1,m])=>{
     for(let i=0;i<m;i++){
@@ -153,6 +154,8 @@ function drawMap(){
   h+=`<path d="M${CX+R-14},${CY} A${R-14},${R-14} 0 0 1 ${CX-R+14},${CY}" fill="none" stroke="#C9B99A" stroke-width="12" stroke-dasharray="14 6"/>`;
   h+=`<rect x="${CX-130}" y="126" width="260" height="10" fill="#1C1C1E"/><text x="${CX}" y="156" text-anchor="middle" font-size="15" font-weight="700">240 吋電動投影銀幕</text>`;
   h+=`<text x="${CX}" y="244" text-anchor="middle" font-size="13" fill="#636366">主席桌</text>`;
+  h+=`<text x="${CX}" y="${CY+RINGS[2][0]+8}" text-anchor="middle" font-size="16" fill="#8E8E93">後排（不使用）</text>`;
+  h+=`<text x="${CX}" y="${CY+RINGS[0][0]-4}" text-anchor="middle" font-size="12" fill="#636366">第1圈</text><text x="${CX}" y="${CY+RINGS[1][0]-4}" text-anchor="middle" font-size="12" fill="#636366">第2圈</text>`;
   h+=`<text x="${CX}" y="${CY+R+26}" text-anchor="middle" font-size="14" fill="#636366">弧形外牆（落地窗＋窗簾）</text>`;
   document.getElementById('map').innerHTML=h+'<g id="seats"></g>';
   document.getElementById('seats').innerHTML=SEATS.map(s=>`<g class="seat" data-id="${s.id}" transform="translate(${s.x.toFixed(1)},${s.y.toFixed(1)}) rotate(${s.rot.toFixed(1)})"><rect class="body" x="-11" y="-10" width="22" height="20" rx="6"/><rect class="back" x="-11" y="5" width="22" height="5" rx="2"/><title></title></g>`).join('');
