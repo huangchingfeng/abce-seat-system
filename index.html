@@ -60,7 +60,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <input id="fcsv" type="file" accept=".csv" hidden onchange="importCsv(this)">
 </header>
 <main>
-  <div id="mapwrap"><svg id="map" viewBox="40 100 920 560"></svg>
+  <div id="mapwrap"><svg id="map" viewBox="190 108 620 410"></svg>
     <div class="muted" style="margin-top:6px">藍色＝空位，橘色＝已安排；點座位填寫。滑鼠停在座位上會顯示姓名與頭銜。只使用前兩圈（第 1、2 圈）與主席桌；座位號碼由左到右。各圈席數為依官方總數推估，實際以現場為準。</div></div>
   <aside id="panel">
     <div class="card noprint">
@@ -147,18 +147,16 @@ const occ=p=>!!(p&&!p.del&&(p.name||p.title||p.company||p.note));
 function cur(){return S.data[S.current]||(S.data[S.current]={})}
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function drawMap(){
-  const R=440;
-  let h=`<path d="M${CX-R},120 H${CX+R} V${CY} A${R},${R} 0 0 1 ${CX-R},${CY} Z" fill="#FAFAFB" stroke="#1C1C1E" stroke-width="5" stroke-linejoin="round"/>`;
-  const shades=['#F1F1F4','#E8E8EC','#DEDEE4','#D3D3DB'];
-  for(let i=3;i>=0;i--){const rr=RINGS[i][0]+44;h+=`<path d="M${CX-rr},${CY} A${rr},${rr} 0 0 0 ${CX+rr},${CY} Z" fill="${shades[i]}"/>`}
-  h+=`<path d="M${CX+R-14},${CY} A${R-14},${R-14} 0 0 1 ${CX-R+14},${CY}" fill="none" stroke="#C9B99A" stroke-width="12" stroke-dasharray="14 6"/>`;
+  const W0=CX-310,W1=CX+310,TOP=120;
+  let h=`<rect x="${W0}" y="${TOP}" width="${W1-W0}" height="400" fill="#FAFAFB"/><line x1="${W0}" y1="${TOP}" x2="${W1}" y2="${TOP}" stroke="#1C1C1E" stroke-width="5"/>`;
+  const shades=['#F1F1F4','#E4E4E9'];
+  for(let i=1;i>=0;i--){const rr=RINGS[i][0]+44;h+=`<path d="M${CX-rr},${CY} A${rr},${rr} 0 0 0 ${CX+rr},${CY} Z" fill="${shades[i]}"/>`}
   h+=`<rect x="${CX-130}" y="126" width="260" height="10" fill="#1C1C1E"/><text x="${CX}" y="156" text-anchor="middle" font-size="15" font-weight="700">240 吋電動投影銀幕</text>`;
-  h+=`<text x="${CX}" y="244" text-anchor="middle" font-size="13" fill="#636366">主席桌</text>`;
-  h+=`<text x="${CX}" y="${CY+RINGS[2][0]+8}" text-anchor="middle" font-size="16" fill="#8E8E93">後排（不使用）</text>`;
-  h+=`<text x="${CX}" y="${CY+RINGS[0][0]-4}" text-anchor="middle" font-size="12" fill="#636366">第1圈</text><text x="${CX}" y="${CY+RINGS[1][0]-4}" text-anchor="middle" font-size="12" fill="#636366">第2圈</text>`;
-  h+=`<text x="${CX}" y="${CY+R+26}" text-anchor="middle" font-size="14" fill="#636366">弧形外牆（落地窗＋窗簾）</text>`;
+  h+=`<text x="${CX}" y="${CY+60}" text-anchor="middle" font-size="14" fill="#636366">主席桌</text>`;
+  h+=`<text x="${CX}" y="${CY+RINGS[0][0]-14}" text-anchor="middle" font-size="13" fill="#636366">第1圈</text><text x="${CX}" y="${CY+RINGS[1][0]-14}" text-anchor="middle" font-size="13" fill="#636366">第2圈</text>`;
+  h+=`<text x="${CX}" y="${CY+RINGS[1][0]+62}" text-anchor="middle" font-size="15" fill="#8E8E93">（後排不使用）</text>`;
   document.getElementById('map').innerHTML=h+'<g id="seats"></g>';
-  document.getElementById('seats').innerHTML=SEATS.map(s=>`<g class="seat" data-id="${s.id}" transform="translate(${s.x.toFixed(1)},${s.y.toFixed(1)}) rotate(${s.rot.toFixed(1)})"><rect class="body" x="-11" y="-10" width="22" height="20" rx="6"/><rect class="back" x="-11" y="5" width="22" height="5" rx="2"/><title></title></g>`).join('');
+  document.getElementById('seats').innerHTML=SEATS.map(s=>`<g class="seat" data-id="${s.id}" transform="translate(${s.x.toFixed(1)},${s.y.toFixed(1)}) rotate(${s.rot.toFixed(1)}) scale(1.3)"><rect class="body" x="-11" y="-10" width="22" height="20" rx="6"/><rect class="back" x="-11" y="5" width="22" height="5" rx="2"/><title></title></g>`).join('');
   document.getElementById('seats').addEventListener('click',e=>{const g=e.target.closest('.seat');if(g)pick(g.dataset.id)});
 }
 function refresh(){
