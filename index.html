@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2A 國際會議廳 座位安排系統</title>
+<style>
+:root{--ink:#1C1C1E;--sub:#636366;--line:#E5E5EA;--bg:#F5F5F7;--main:#00708A;--org:#B44414}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif;color:var(--ink);background:#fff}
+header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:20px;margin:0}
+header .sp{flex:1}
+button,select,input,textarea{font:inherit}
+button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{background:var(--bg)}
+button.pri{background:var(--main);color:#fff;border-color:var(--main)}
+button.dan{color:var(--org)}
+main{display:flex;gap:16px;padding:16px 20px;align-items:flex-start}
+#mapwrap{flex:1;min-width:0}
+#panel{width:360px;flex:none;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 8px}
+label{display:block;font-size:13px;color:var(--sub);margin:8px 0 3px}
+input[type=text],textarea,select{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--sub);font-size:13px}
+svg#map{width:100%;height:auto;max-height:78vh;background:#fff;border:1px solid var(--line);border-radius:12px}
+.seat{cursor:pointer}
+.seat .body{fill:#1F3A5F}
+.seat .back{fill:#0B1A2E}
+.seat.filled .body{fill:#FF6B35}
+.seat.filled .back{fill:#B44414}
+.seat.sel .body{stroke:#00708A;stroke-width:4}
+.seat.hit .body{stroke:#FFD400;stroke-width:5}
+.seat:hover .body{opacity:.8}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}
+tr.clk{cursor:pointer}tr.clk:hover{background:var(--bg)}
+#listbox{max-height:300px;overflow:auto}
+#sync{font-size:13px}
+.ok{color:#0a7a3c}.warn{color:#B44414}
+dialog{border:1px solid var(--line);border-radius:12px;max-width:440px;width:92%}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+@media (max-width:900px){main{flex-direction:column}#panel{width:100%;position:static;max-height:none}}
+@media print{header,#panel .noprint,.noprint{display:none!important}main{display:block}#panel{width:auto;position:static;max-height:none}svg#map{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>2A 國際會議廳 座位安排</h1>
+  <span class="muted">共 105 席（主席桌 6＋一般席 99）｜資料只存在這台電腦的瀏覽器</span>
+  <span class="sp"></span>
+  <button onclick="exportCsv()">匯出 CSV</button>
+  <button onclick="exportJson()">備份 JSON</button>
+  <button onclick="document.getElementById('fjson').click()">還原 JSON</button>
+  <button onclick="document.getElementById('fcsv').click()">匯入 CSV</button>
+  <button onclick="window.print()">列印</button>
+  <input id="fjson" type="file" accept=".json" hidden onchange="importJson(this)">
+  <input id="fcsv" type="file" accept=".csv" hidden onchange="importCsv(this)">
+</header>
+<main>
+  <div id="mapwrap"><svg id="map" viewBox="40 100 920 560"></svg>
+    <div class="muted" style="margin-top:6px">藍色＝空位，橘色＝已安排；點座位填寫。滑鼠停在座位上會顯示姓名與頭銜。圈數由內到外為第 1～4 圈，座位號碼由左到右。</div></div>
+  <aside id="panel">
+    <div class="card noprint">
+      <h2>雲端同步（GitHub）</h2>
+      <div id="sync" class="muted">尚未設定，目前只存在這台電腦。</div>
+      <div class="row" style="margin-top:8px">
+        <button onclick="openCfg()">設定</button>
+        <button onclick="pullCloud(true)">從雲端載入</button>
+        <button class="pri" onclick="pushCloud(true)">儲存到雲端</button>
+      </div>
+    </div>
+    <div class="card noprint">
+      <h2>場次</h2>
+      <select id="sel" onchange="setSession(this.value)"></select>
+      <div class="row" style="margin-top:8px">
+        <button onclick="addSession()">新增場次</button>
+        <button onclick="renameSession()">改名</button>
+        <button onclick="copyFrom()">從其他場次複製</button>
+        <button class="dan" onclick="delSession()">刪除</button>
+      </div>
+      <div class="muted" id="count" style="margin-top:8px"></div>
+    </div>
+    <div class="card noprint" id="form">
+      <h2 id="ftitle">點選座位開始填寫</h2>
+      <label>姓名</label><input type="text" id="fn">
+      <label>頭銜</label><input type="text" id="ft">
+      <label>公司／單位</label><input type="text" id="fc">
+      <label>備註</label><textarea id="fnote" rows="2"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="pri" onclick="saveSeat()">儲存</button>
+        <button class="dan" onclick="clearSeat()">清空此座位</button>
+        <button onclick="moveSeat()">移到其他座位</button>
+      </div>
+    </div>
+    <div class="card noprint">
+      <h2>搜尋</h2>
+      <input type="text" id="q" placeholder="輸入姓名、頭銜或公司，圖上會亮黃框" oninput="search()">
+    </div>
+    <div class="card">
+      <h2>目前場次名單</h2>
+      <div id="listbox"></div>
+    </div>
+  </aside>
+</main>
+<dialog id="cfg">
+  <h2 style="font-size:17px;margin:0 0 8px">雲端同步設定</h2>
+  <div class="muted">資料存在私有倉庫的一個 JSON 檔。金鑰只存在這個瀏覽器，不會寫進檔案或匯出。</div>
+  <label>GitHub 帳號（倉庫擁有者）</label><input type="text" id="c_owner">
+  <label>私有資料倉庫名稱</label><input type="text" id="c_repo">
+  <label>檔案路徑</label><input type="text" id="c_path">
+  <label>存取金鑰（Fine-grained token，只給這個倉庫的 Contents 讀寫）</label><input type="password" id="c_token" autocomplete="off" placeholder="github_pat_...">
+  <div class="row" style="margin-top:12px;justify-content:flex-end">
+    <button onclick="document.getElementById('cfg').close()">取消</button>
+    <button onclick="clearCfg()" class="dan">清除金鑰</button>
+    <button class="pri" onclick="saveCfg()">儲存並連線</button>
+  </div>
+</dialog>
+<script>
+const KEY='abce-seat-system-2A-v1';
+const CX=500,CY=190,RINGS=[[170,15],[240,22],[310,28],[380,34]],SPAN=80,AISLE=4;
+const SEATS=[];
+// 主席桌 6 席
+for(let i=0;i<6;i++)SEATS.push({id:'H'+(i+1),label:'主席桌 '+(i+1)+'號',x:CX+(i-2.5)*52,y:188,rot:180});
+// 4 圈一般席
+RINGS.forEach(([r,n],ri)=>{
+  const nl=Math.ceil(n/2),nr=n-nl;let k=1;
+  [[-SPAN,-AISLE,nl],[AISLE,SPAN,nr]].forEach(([a0,a1,m])=>{
+    for(let i=0;i<m;i++){
+      const a=a0+(a1-a0)*(i+.5)/m,rad=a*Math.PI/180;
+      SEATS.push({id:'R'+(ri+1)+'-'+k,label:'第'+(ri+1)+'圈 '+k+'號',x:CX+(r+26)*Math.sin(rad),y:CY+(r+26)*Math.cos(rad),rot:-a});k++;
+    }
+  });
+});
+const BYID=Object.fromEntries(SEATS.map(s=>[s.id,s]));
+let S=load(),sel=null,hits=new Set();
+function uid(){return 's'+Math.random().toString(36).slice(2,8)}
+function load(){
+  try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.sessions&&d.sessions.length)return d}catch(e){}
+  const id=uid();return{sessions:[{id,name:'1/9 參展方交流 14:00–16:30'}],current:id,data:{[id]:{}},delSessions:[]};
+}
+function save(){S.delSessions=S.delSessions||[];localStorage.setItem(KEY,JSON.stringify(S));queuePush()}
+const occ=p=>!!(p&&!p.del&&(p.name||p.title||p.company||p.note));
+function cur(){return S.data[S.current]||(S.data[S.current]={})}
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function drawMap(){
+  const R=440;
+  let h=`<path d="M${CX-R},120 H${CX+R} V${CY} A${R},${R} 0 0 1 ${CX-R},${CY} Z" fill="#FAFAFB" stroke="#1C1C1E" stroke-width="5" stroke-linejoin="round"/>`;
+  const shades=['#F1F1F4','#E8E8EC','#DEDEE4','#D3D3DB'];
+  for(let i=3;i>=0;i--){const rr=RINGS[i][0]+44;h+=`<path d="M${CX-rr},${CY} A${rr},${rr} 0 0 0 ${CX+rr},${CY} Z" fill="${shades[i]}"/>`}
+  h+=`<path d="M${CX+R-14},${CY} A${R-14},${R-14} 0 0 1 ${CX-R+14},${CY}" fill="none" stroke="#C9B99A" stroke-width="12" stroke-dasharray="14 6"/>`;
+  h+=`<rect x="${CX-130}" y="126" width="260" height="10" fill="#1C1C1E"/><text x="${CX}" y="156" text-anchor="middle" font-size="15" font-weight="700">240 吋電動投影銀幕</text>`;
+  h+=`<text x="${CX}" y="244" text-anchor="middle" font-size="13" fill="#636366">主席桌</text>`;
+  h+=`<text x="${CX}" y="${CY+R+26}" text-anchor="middle" font-size="14" fill="#636366">弧形外牆（落地窗＋窗簾）</text>`;
+  document.getElementById('map').innerHTML=h+'<g id="seats"></g>';
+  document.getElementById('seats').innerHTML=SEATS.map(s=>`<g class="seat" data-id="${s.id}" transform="translate(${s.x.toFixed(1)},${s.y.toFixed(1)}) rotate(${s.rot.toFixed(1)})"><rect class="body" x="-11" y="-10" width="22" height="20" rx="6"/><rect class="back" x="-11" y="5" width="22" height="5" rx="2"/><title></title></g>`).join('');
+  document.getElementById('seats').addEventListener('click',e=>{const g=e.target.closest('.seat');if(g)pick(g.dataset.id)});
+}
+function refresh(){
+  const d=cur();
+  document.querySelectorAll('.seat').forEach(g=>{
+    const id=g.dataset.id,p=d[id],s=BYID[id];
+    g.classList.toggle('filled',occ(p));
+    g.classList.toggle('sel',id===sel);g.classList.toggle('hit',hits.has(id));
+    g.querySelector('title').textContent=s.label+(occ(p)&&p.name?'｜'+p.name+(p.title?'｜'+p.title:''):'｜空位');
+  });
+  const sess=document.getElementById('sel');
+  sess.innerHTML=S.sessions.map(x=>`<option value="${x.id}" ${x.id===S.current?'selected':''}>${esc(x.name)}</option>`).join('');
+  const filled=Object.values(d).filter(occ).length;
+  document.getElementById('count').textContent=`此場次已安排 ${filled} / ${SEATS.length} 席`;
+  const rows=SEATS.filter(s=>occ(d[s.id])).map(s=>{const p=d[s.id];return`<tr class="clk" onclick="pick('${s.id}')"><td>${s.label}</td><td>${esc(p.name)}</td><td>${esc(p.title)}</td><td>${esc(p.company)}</td></tr>`}).join('');
+  document.getElementById('listbox').innerHTML=rows?`<table><tr><th>座位</th><th>姓名</th><th>頭銜</th><th>公司</th></tr>${rows}</table>`:'<div class="muted">這個場次還沒有人。</div>';
+}
+function pick(id){
+  sel=id;const p=occ(cur()[id])?cur()[id]:{};
+  document.getElementById('ftitle').textContent=BYID[id].label;
+  fn.value=p.name||'';ft.value=p.title||'';fc.value=p.company||'';fnote.value=p.note||'';
+  refresh();fn.focus();
+}
+function saveSeat(){
+  if(!sel)return alert('請先點選一個座位');
+  const p={name:fn.value.trim(),title:ft.value.trim(),company:fc.value.trim(),note:fnote.value.trim(),t:Date.now()};
+  if(p.name||p.title||p.company||p.note)cur()[sel]=p;else cur()[sel]={del:true,t:Date.now()};
+  save();refresh();
+}
+function clearSeat(){if(!sel)return;cur()[sel]={del:true,t:Date.now()};save();pick(sel)}
+function moveSeat(){
+  if(!sel||!occ(cur()[sel]))return alert('這個座位目前沒有人');
+  const to=prompt('要移到哪個座位？請輸入座位代號，例如 R2-5（第2圈5號）或 H3（主席桌3號）').trim().toUpperCase();
+  if(!BYID[to])return alert('找不到座位 '+to);
+  if(occ(cur()[to])&&!confirm(BYID[to].label+' 已有人，要覆蓋嗎？'))return;
+  cur()[to]={...cur()[sel],t:Date.now()};cur()[sel]={del:true,t:Date.now()};save();pick(to);
+}
+function setSession(id){S.current=id;sel=null;save();document.getElementById('ftitle').textContent='點選座位開始填寫';refresh()}
+function addSession(){const n=prompt('場次名稱（例：1/7 開幕典禮 10:00）');if(!n)return;const id=uid();S.sessions.push({id,name:n.trim()});S.data[id]={};S.current=id;save();refresh()}
+function renameSession(){const s=S.sessions.find(x=>x.id===S.current);const n=prompt('新的場次名稱',s.name);if(!n)return;s.name=n.trim();save();refresh()}
+function delSession(){
+  if(S.sessions.length<2)return alert('至少要保留一個場次');
+  const s=S.sessions.find(x=>x.id===S.current);
+  if(!confirm('確定刪除場次「'+s.name+'」和裡面所有座位資料？此動作無法復原，建議先備份 JSON。'))return;
+  S.delSessions.push(S.current);S.sessions=S.sessions.filter(x=>x.id!==S.current);delete S.data[S.current];S.current=S.sessions[0].id;sel=null;save();refresh();
+}
+function copyFrom(){
+  const others=S.sessions.filter(x=>x.id!==S.current);if(!others.length)return alert('沒有其他場次可複製');
+  const pick1=prompt('要從哪個場次複製？輸入編號：\n'+others.map((x,i)=>(i+1)+'. '+x.name).join('\n'));
+  const o=others[(parseInt(pick1,10)||0)-1];if(!o)return;
+  if(Object.keys(cur()).length&&!confirm('目前場次已有資料，複製會覆蓋，確定嗎？'))return;
+  const cp={};for(const[k,p]of Object.entries(S.data[o.id]||{}))if(occ(p))cp[k]={...p,t:Date.now()};for(const k of Object.keys(cur()))if(!cp[k])cp[k]={del:true,t:Date.now()};S.data[S.current]=cp;save();refresh();
+}
+function search(){
+  const q=document.getElementById('q').value.trim().toLowerCase();hits=new Set();
+  if(q)for(const[id,p]of Object.entries(cur()))if(occ(p)&&[p.name,p.title,p.company,p.note].some(v=>(v||'').toLowerCase().includes(q)))hits.add(id);
+  refresh();
+}
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+function csvCell(v){v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+function exportCsv(){
+  const rows=[['場次','座位代號','座位','姓名','頭銜','公司','備註']];
+  S.sessions.forEach(ss=>SEATS.forEach(s=>{const p=(S.data[ss.id]||{})[s.id];if(occ(p))rows.push([ss.name,s.id,s.label,p.name,p.title,p.company,p.note])}));
+  dl('座位安排.csv','\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv');
+}
+function exportJson(){dl('座位安排備份.json',JSON.stringify(S,null,1),'application/json')}
+function importJson(el){
+  const f=el.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.sessions||!d.data)throw 0;d.delSessions=d.delSessions||[];if(!confirm('還原會取代目前所有資料，確定嗎？'))return;S=d;save();sel=null;refresh()}catch(e){alert('檔案格式不對')}el.value=''};r.readAsText(f);
+}
+function parseCsv(t){const rows=[];let row=[],cell='',q=false;t=t.replace(/^\ufeff/,'');
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c=='"'){if(t[i+1]=='"'){cell+='"';i++}else q=false}else cell+=c}
+    else if(c=='"')q=true;else if(c==','){row.push(cell);cell=''}
+    else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}else cell+=c}
+  if(cell||row.length){row.push(cell);rows.push(row)}return rows}
+function importCsv(el){
+  const f=el.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{
+    const rows=parseCsv(r.result).slice(1).filter(x=>x.length>=2);let ok=0,bad=[];
+    rows.forEach(x=>{const[sn,id,,name,title,company,note]=x;const sid=(id||'').trim().toUpperCase();
+      if(!BYID[sid]){bad.push(sid||'(空)');return}
+      let ss=S.sessions.find(z=>z.name===sn);if(!ss){ss={id:uid(),name:sn||'未命名場次'};S.sessions.push(ss);S.data[ss.id]={}}
+      S.data[ss.id][sid]={name:name||'',title:title||'',company:company||'',note:note||'',t:Date.now()};ok++});
+    save();refresh();alert('匯入 '+ok+' 筆'+(bad.length?'；找不到座位代號：'+bad.join('、'):''));el.value=''};
+  r.readAsText(f);
+}
+
+// ===== GitHub 雲端同步 =====
+const CFGKEY='abce-seat-gh-cfg';
+let cfg=JSON.parse(localStorage.getItem(CFGKEY)||'null')||{owner:'huangchingfeng',repo:'abce-seat-data',path:'seats.json',token:''};
+let remoteSha=null,pushTimer=null,busy=false;
+const connected=()=>!!(cfg.token&&cfg.owner&&cfg.repo&&cfg.path);
+function setSync(msg,cls){const e=document.getElementById('sync');e.textContent=msg;e.className=cls||'muted'}
+function b64enc(t){return btoa(unescape(encodeURIComponent(t)))}
+function b64dec(t){return decodeURIComponent(escape(atob(t.replace(/\n/g,''))))}
+function api(method,body){
+  const u=`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}`;
+  return fetch(u,{method,headers:{'Authorization':'Bearer '+cfg.token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:body?JSON.stringify(body):undefined,cache:'no-store'});
+}
+// 合併：座位以時間戳新者為準；場次取聯集（排除已刪除）
+function mergeInto(local,remote){
+  const del=new Set([...(local.delSessions||[]),...(remote.delSessions||[])]);
+  const out={sessions:[],current:local.current,data:{},delSessions:[...del]};
+  const seen=new Set();
+  [...local.sessions,...(remote.sessions||[])].forEach(x=>{if(!seen.has(x.id)&&!del.has(x.id)){seen.add(x.id);out.sessions.push(x)}});
+  out.sessions.forEach(x=>{
+    const a=(local.data||{})[x.id]||{},b=(remote.data||{})[x.id]||{},m={};
+    new Set([...Object.keys(a),...Object.keys(b)]).forEach(k=>{m[k]=((b[k]&&b[k].t)||0)>((a[k]&&a[k].t)||0)?b[k]:a[k]});
+    out.data[x.id]=m;
+  });
+  if(!out.sessions.some(x=>x.id===out.current))out.current=out.sessions[0]?out.sessions[0].id:null;
+  if(!out.sessions.length){const id=uid();out.sessions.push({id,name:'場次 1'});out.data[id]={};out.current=id}
+  return out;
+}
+async function fetchRemote(){
+  const r=await api('GET');
+  if(r.status===404)return{sha:null,data:null};
+  if(!r.ok)throw new Error(r.status===401||r.status===403?'金鑰無效或權限不足（'+r.status+'）':'GitHub 回應 '+r.status);
+  const j=await r.json();return{sha:j.sha,data:JSON.parse(b64dec(j.content))};
+}
+async function pullCloud(manual){
+  if(!connected()){if(manual)openCfg();return}
+  if(busy)return;busy=true;setSync('載入中…');
+  try{
+    const r=await fetchRemote();remoteSha=r.sha;
+    if(r.data){S=mergeInto(S,r.data);localStorage.setItem(KEY,JSON.stringify(S));refresh()}
+    setSync('已連線：'+(r.data?'雲端資料已載入並合併。':'雲端還沒有檔案，按「儲存到雲端」建立。'),'ok');
+  }catch(e){setSync('載入失敗：'+e.message,'warn')}
+  busy=false;
+}
+function queuePush(){if(!connected())return;clearTimeout(pushTimer);setSync('有未儲存的變更…','warn');pushTimer=setTimeout(()=>{pushTimer=null;pushCloud(false)},1500)}
+async function pushCloud(manual,retry=0){
+  if(!connected()){if(manual)openCfg();return}
+  if(busy){setTimeout(()=>pushCloud(manual,retry),800);return}
+  busy=true;setSync('儲存中…');
+  try{
+    const r=await fetchRemote();
+    if(r.data){S=mergeInto(S,r.data);localStorage.setItem(KEY,JSON.stringify(S))}
+    const res=await api('PUT',{message:'座位更新 '+new Date().toLocaleString('zh-TW'),content:b64enc(JSON.stringify(S,null,1)),...(r.sha?{sha:r.sha}:{})});
+    if(res.status===409||res.status===422){busy=false;if(retry<2)return pushCloud(manual,retry+1);throw new Error('寫入衝突，請稍後再按一次')}
+    if(!res.ok)throw new Error(res.status===401||res.status===403?'金鑰無效或權限不足（'+res.status+'）':res.status===404?'找不到倉庫，請檢查帳號與倉庫名稱':'GitHub 回應 '+res.status);
+    remoteSha=(await res.json()).content.sha;refresh();
+    setSync('已儲存到雲端 '+new Date().toLocaleTimeString('zh-TW'),'ok');
+  }catch(e){setSync('儲存失敗：'+e.message+'（資料仍在這台電腦）','warn')}
+  busy=false;
+}
+function openCfg(){c_owner.value=cfg.owner;c_repo.value=cfg.repo;c_path.value=cfg.path;c_token.value=cfg.token;document.getElementById('cfg').showModal()}
+function saveCfg(){cfg={owner:c_owner.value.trim(),repo:c_repo.value.trim(),path:c_path.value.trim()||'seats.json',token:c_token.value.trim()};localStorage.setItem(CFGKEY,JSON.stringify(cfg));document.getElementById('cfg').close();pullCloud(false)}
+function clearCfg(){cfg.token='';localStorage.setItem(CFGKEY,JSON.stringify(cfg));c_token.value='';setSync('已清除金鑰，目前只存在這台電腦。')}
+setInterval(()=>{if(connected()&&!busy&&!pushTimer)pullCloud(false)},60000);
+window.addEventListener('beforeunload',e=>{if(pushTimer){e.preventDefault()}});
+
+drawMap();refresh();
+if(connected())pullCloud(false);else setSync('尚未設定，目前只存在這台電腦。點「設定」連到 GitHub。');
+</script>
+</body>
+</html>
